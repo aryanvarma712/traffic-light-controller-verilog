@@ -1,0 +1,5 @@
+# Simulation artifacts
+sim/*.vvp
+sim/*.vcd
+*.vcd
+*.vvp
