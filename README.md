@@ -4,7 +4,8 @@ A beginner-friendly **Moore Finite State Machine (FSM)** project in Verilog HDL 
 
 ## Key VLSI Concepts Covered
 - **3-Block Moore FSM Architecture**: Separate sequential state/timer registers, combinational next-state logic, and combinational Moore output logic.
-- **Parameterized Design**: Configurable `GREEN_TIME`, `YELLOW_TIME`, `PED_TIME`, and `TIMER_WIDTH`.
+- **Parameterized Design**: Configurable `GREEN_TIME`, `YELLOW_TIME`, `PED_TIME`, `TIMER_WIDTH`, and `ACTIVE_LOW` (7-segment polarity).
+- **7-Segment Countdown Display**: Hierarchical BCD-to-7-segment decoder (`seven_seg_decoder`) displaying the remaining phase time (`seg_tens`, `seg_ones`).
 - **Input Latching**: Captures a short pedestrian button pulse (`ped_req`) in a `ped_pending` flip-flop so it is not missed between phases.
 - **Self-Checking Testbench**: Automated pass/fail checks, safety invariant assertions (never green on both roads simultaneously), and `.vcd` waveform generation.
 
@@ -12,6 +13,7 @@ A beginner-friendly **Moore Finite State Machine (FSM)** project in Verilog HDL 
 ```text
 traffic_light_controller/
 ├── src/
+│   ├── seven_seg_decoder.v             # BCD to 7-segment display decoder
 │   └── traffic_light_controller.v      # Parameterized Moore FSM RTL
 ├── tb/
 │   └── tb_traffic_light_controller.v   # Self-checking testbench
@@ -28,6 +30,7 @@ traffic_light_controller/
 | `YELLOW_TIME` | `2` | Clock cycles in `S_NS_YELLOW` and `S_EW_YELLOW` |
 | `PED_TIME` | `4` | Clock cycles in `S_PED_WALK` |
 | `TIMER_WIDTH` | `8` | Bit-width of the phase timer counter |
+| `ACTIVE_LOW` | `0` | 7-segment polarity: `0` = active-high (common-cathode), `1` = active-low (common-anode FPGA) |
 
 ### Ports
 | Port | Direction | Width | Description |
@@ -39,6 +42,8 @@ traffic_light_controller/
 | `ns_light` | Output | 3 | North-South light `{Red, Yellow, Green}` (`3'b100`, `3'b010`, `3'b001`) |
 | `ew_light` | Output | 3 | East-West light `{Red, Yellow, Green}` |
 | `ped_walk` | Output | 1 | `1` = WALK, `0` = DON'T WALK |
+| `seg_tens` | Output | 7 | 7-segment tens digit `{a,b,c,d,e,f,g}` |
+| `seg_ones` | Output | 7 | 7-segment ones digit `{a,b,c,d,e,f,g}` |
 
 ## FSM State Flow
 ```mermaid
@@ -59,7 +64,7 @@ From the `traffic_light_controller/` directory:
 
 ```powershell
 # 1. Compile RTL + Testbench
-iverilog -g2012 -Wall -o sim/sim.vvp src/traffic_light_controller.v tb/tb_traffic_light_controller.v
+iverilog -g2012 -Wall -o sim/sim.vvp src/seven_seg_decoder.v src/traffic_light_controller.v tb/tb_traffic_light_controller.v
 
 # 2. Run simulation
 vvp sim/sim.vvp
