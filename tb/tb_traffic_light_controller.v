@@ -28,15 +28,25 @@ module tb_traffic_light_controller;
     wire [2:0] ns_light;
     wire [2:0] ew_light;
     wire       ped_walk;
+    wire [6:0] seg_tens;
+    wire [6:0] seg_ones;
 
     integer    error_count;
+
+    // 7-segment active-high patterns {a,b,c,d,e,f,g}
+    localparam [6:0] SEG_0 = 7'b1111110,
+                     SEG_1 = 7'b0110000,
+                     SEG_2 = 7'b1101101,
+                     SEG_3 = 7'b1111001,
+                     SEG_4 = 7'b0110011;
 
     // Instantiate Device Under Test (DUT)
     traffic_light_controller #(
         .GREEN_TIME  (GREEN_TIME),
         .YELLOW_TIME (YELLOW_TIME),
         .PED_TIME    (PED_TIME),
-        .TIMER_WIDTH (TIMER_WIDTH)
+        .TIMER_WIDTH (TIMER_WIDTH),
+        .ACTIVE_LOW  (0)
     ) dut (
         .clk       (clk),
         .rst       (rst),
@@ -44,7 +54,9 @@ module tb_traffic_light_controller;
         .emergency (emergency),
         .ns_light  (ns_light),
         .ew_light  (ew_light),
-        .ped_walk  (ped_walk)
+        .ped_walk  (ped_walk),
+        .seg_tens  (seg_tens),
+        .seg_ones  (seg_ones)
     );
 
     // 100 MHz clock (10 ns period)
@@ -65,6 +77,23 @@ module tb_traffic_light_controller;
             end else begin
                 $display("[PASS] @ %0t ns (%0s): NS=%b EW=%b PED=%b",
                          $time, label, ns_light, ew_light, ped_walk);
+            end
+        end
+    endtask
+
+    // Helper task to check 7-segment countdown outputs
+    task check_7seg;
+        input [6:0] exp_tens;
+        input [6:0] exp_ones;
+        input [8*32-1:0] label;
+        begin
+            if (seg_tens !== exp_tens || seg_ones !== exp_ones) begin
+                $display("[FAIL] @ %0t ns (%0s): 7-seg got %b_%b, expected %b_%b",
+                         $time, label, seg_tens, seg_ones, exp_tens, exp_ones);
+                error_count = error_count + 1;
+            end else begin
+                $display("[PASS] @ %0t ns (%0s): 7-seg=%b_%b",
+                         $time, label, seg_tens, seg_ones);
             end
         end
     endtask
@@ -100,18 +129,25 @@ module tb_traffic_light_controller;
         repeat (2) @(posedge clk);
         #1;
         check_outputs(LIGHT_GREEN, LIGHT_RED, 1'b0, "Reset -> NS_GREEN");
+        check_7seg(SEG_0, SEG_4, "Countdown = 04");
 
         // Release reset just after clock edge
         @(negedge clk);
         rst = 1'b0;
 
+        // Verify countdown decrements after 1 cycle
+        @(posedge clk);
+        #1;
+        check_7seg(SEG_0, SEG_3, "Countdown = 03");
+
         // ---------------------------------------------------------------------
         // Test 2: Normal Full Cycle (NS_GREEN -> NS_YELLOW -> EW_GREEN -> EW_YELLOW -> NS_GREEN)
         // ---------------------------------------------------------------------
-        // Already spent 0 cycles of NS_GREEN after reset release; wait GREEN_TIME cycles
-        repeat (GREEN_TIME) @(posedge clk);
+        // Already spent 1 cycle of NS_GREEN after reset release; wait remaining cycles
+        repeat (GREEN_TIME - 1) @(posedge clk);
         #1;
         check_outputs(LIGHT_YELLOW, LIGHT_RED, 1'b0, "NS_YELLOW");
+        check_7seg(SEG_0, SEG_2, "Countdown = 02");
 
         repeat (YELLOW_TIME) @(posedge clk);
         #1;
@@ -139,6 +175,7 @@ module tb_traffic_light_controller;
         repeat (GREEN_TIME - 1 + YELLOW_TIME + GREEN_TIME + YELLOW_TIME) @(posedge clk);
         #1;
         check_outputs(LIGHT_RED, LIGHT_RED, 1'b1, "PED_WALK active");
+        check_7seg(SEG_0, SEG_3, "PED Countdown = 03");
 
         // Hold PED_WALK for PED_TIME cycles, then return to NS_GREEN
         repeat (PED_TIME) @(posedge clk);
@@ -153,6 +190,7 @@ module tb_traffic_light_controller;
         @(posedge clk);
         #1;
         check_outputs(LIGHT_RED, LIGHT_RED, 1'b0, "EMERGENCY active");
+        check_7seg(SEG_0, SEG_0, "EMERGENCY Countdown = 00");
 
         // Hold emergency for 3 cycles
         repeat (3) @(posedge clk);
