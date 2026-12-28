@@ -14,7 +14,8 @@ module traffic_light_controller #(
     parameter integer GREEN_TIME  = 5,  // Clock cycles for GREEN phase
     parameter integer YELLOW_TIME = 2,  // Clock cycles for YELLOW phase
     parameter integer PED_TIME    = 4,  // Clock cycles for PEDESTRIAN WALK phase
-    parameter integer TIMER_WIDTH = 8   // Bit-width of the phase timer counter
+    parameter integer TIMER_WIDTH = 8,  // Bit-width of the phase timer counter
+    parameter         ACTIVE_LOW  = 0   // 7-seg polarity: 0=active-high, 1=active-low
 ) (
     input  wire       clk,        // System clock
     input  wire       rst,        // Synchronous active-high reset
@@ -22,7 +23,9 @@ module traffic_light_controller #(
     input  wire       emergency,  // Emergency vehicle override (active-high, all RED)
     output reg  [2:0] ns_light,   // North-South light: {R, Y, G}
     output reg  [2:0] ew_light,   // East-West light:   {R, Y, G}
-    output reg        ped_walk    // Pedestrian signal: 1 = WALK, 0 = DON'T WALK
+    output reg        ped_walk,   // Pedestrian signal: 1 = WALK, 0 = DON'T WALK
+    output wire [6:0] seg_tens,   // 7-segment tens digit {a,b,c,d,e,f,g}
+    output wire [6:0] seg_ones    // 7-segment ones digit {a,b,c,d,e,f,g}
 );
 
     // -------------------------------------------------------------------------
@@ -47,6 +50,9 @@ module traffic_light_controller #(
     reg [2:0]               next_state;
     reg [TIMER_WIDTH-1:0]   timer;
     reg                     ped_pending;  // Latches pedestrian button press
+    reg [TIMER_WIDTH-1:0]   remaining_time;
+    wire [3:0]              bcd_tens;
+    wire [3:0]              bcd_ones;
 
     // -------------------------------------------------------------------------
     // 3. Sequential Block: State Register, Timer, and Pedestrian Latch
@@ -180,5 +186,33 @@ module traffic_light_controller #(
             end
         endcase
     end
+
+    // -------------------------------------------------------------------------
+    // 6. Countdown Calculation & 7-Segment Display Instantiation
+    // -------------------------------------------------------------------------
+    always @(*) begin
+        case (current_state)
+            S_NS_GREEN,
+            S_EW_GREEN:  remaining_time = GREEN_TIME[TIMER_WIDTH-1:0]  - timer;
+            S_NS_YELLOW,
+            S_EW_YELLOW: remaining_time = YELLOW_TIME[TIMER_WIDTH-1:0] - timer;
+            S_PED_WALK:  remaining_time = PED_TIME[TIMER_WIDTH-1:0]    - timer;
+            S_EMERGENCY: remaining_time = {TIMER_WIDTH{1'b0}};
+            default:     remaining_time = {TIMER_WIDTH{1'b0}};
+        endcase
+    end
+
+    assign bcd_tens = (remaining_time / 10) % 10;
+    assign bcd_ones = remaining_time % 10;
+
+    seven_seg_decoder #(.ACTIVE_LOW(ACTIVE_LOW)) u_seg_tens (
+        .bcd (bcd_tens),
+        .seg (seg_tens)
+    );
+
+    seven_seg_decoder #(.ACTIVE_LOW(ACTIVE_LOW)) u_seg_ones (
+        .bcd (bcd_ones),
+        .seg (seg_ones)
+    );
 
 endmodule
